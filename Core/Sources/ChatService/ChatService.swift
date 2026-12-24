@@ -606,14 +606,16 @@ public final class ChatService: ChatServiceType, ObservableObject {
         {
             // TODO: clean up contents for resend message
             activeRequestId = nil
+            let isModelOverridden = model != nil
             try await send(
                 id,
                 content: lastUserRequest.content,
                 contentImages: lastUserRequest.contentImages,
                 skillSet: skillSet,
                 references: lastUserRequest.references ?? [],
-                model: model != nil ? model : lastUserRequest.model,
-                modelProviderName: modelProviderName,
+                model: model ?? lastUserRequest.model,
+                modelProviderName: isModelOverridden ? modelProviderName : (modelProviderName ?? lastUserRequest.modelProviderName),
+                reasoningEffort: isModelOverridden ? nil : lastUserRequest.reasoningEffort,
                 agentMode: lastUserRequest.agentMode,
                 customChatModeId: lastUserRequest.customChatModeId,
                 userLanguage: lastUserRequest.userLanguage,
@@ -1047,9 +1049,13 @@ public final class ChatService: ChatServiceType, ObservableObject {
                     )
                     await memory.appendMessage(errorMessage)
 
-                    // TBB messages mention "AI Credits" or "additional overages" — no fallback for TBB
-                    let isTBB = !isBYOK && (CLSError.message.contains("AI Credits") || CLSError.message.contains("additional overages"))
-                    if !isTBB,
+                    // TBB and Copilot Access budget messages have no included-credit fallback model.
+                    let isTBBOrBudget = !isBYOK && (
+                        CLSError.message.contains("AI Credits") ||
+                        CLSError.message.contains("additional overages") ||
+                        CLSError.message.contains("usage budget")
+                    )
+                    if !isTBBOrBudget,
                        let lastUserRequest,
                        let currentUserPlan = await Status.shared.currentUserPlan(),
                        currentUserPlan != "free" {
